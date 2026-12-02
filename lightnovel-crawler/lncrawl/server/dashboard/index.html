@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Translation &amp; Audio</title>
+  <link rel="stylesheet" href="static/app.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Translation &amp; Audio</h1>
+      <p class="muted">Built-in Gemini pool · summaries · narration · English only</p>
+    </div>
+    <div class="header-links">
+      <a class="badge" href="/read/" target="_blank" rel="noopener">Reader</a>
+      <span id="badge" class="badge">loading…</span>
+    </div>
+  </header>
+
+  <div id="auth" class="panel hidden">
+    <strong>Not authenticated.</strong>
+    Open this page from <code>/admin/translator</code>, or add <code>#token=&lt;admin token&gt;</code>
+    to the URL.
+  </div>
+
+  <nav id="tabs">
+    <button data-tab="pool" class="active">Keys &amp; Capacity</button>
+    <button data-tab="ledger">Ledger</button>
+    <button data-tab="calc">Calculator</button>
+    <button data-tab="translate">Translate</button>
+    <button data-tab="summary">Summaries</button>
+    <button data-tab="audio">Audio</button>
+  </nav>
+
+  <main>
+    <section id="tab-pool" class="tab active">
+      <div class="panel">
+        <h2>API keys</h2>
+        <p class="muted">
+          One per line: <code>AIza…</code>, <code>AIza…,project-a</code>, or
+          <code>NAME=AIza…,project-a</code>. Keys sharing a project share one quota.
+        </p>
+        <textarea id="key-text" rows="5" placeholder="key1=AIza…,project-a"></textarea>
+        <div class="row">
+          <button id="key-add" class="primary">Add keys</button>
+          <span id="key-result" class="muted"></span>
+        </div>
+        <div id="keys"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Capacity</h2>
+        <p class="muted">
+          RPM and RPD multiply by distinct GCP projects. TPM is a <strong>per-project</strong>
+          ceiling, never a pooled bucket.
+        </p>
+        <div id="capacity" class="muted">Loading…</div>
+        <div id="capacity-warn"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Pool usage</h2>
+        <div id="pool" class="muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="tab-ledger" class="tab">
+      <div class="panel">
+        <div class="row spread">
+          <h2>Quota ledger</h2>
+          <label class="inline">Window
+            <select id="led-window">
+              <option value="minute">Last minute</option>
+              <option value="hour">Last hour</option>
+              <option value="day" selected>Today (PT)</option>
+              <option value="week">Last 7 days</option>
+            </select>
+          </label>
+        </div>
+        <p class="muted" id="led-meta">Live meters and the durable ledger, refreshed every 5 s.</p>
+        <div id="led-aggregate" class="cards"></div>
+        <div id="led-buckets" class="table-wrap muted">Loading…</div>
+      </div>
+
+      <div class="panel">
+        <h2>Recent requests</h2>
+        <div id="led-recent" class="table-wrap muted">Loading…</div>
+      </div>
+    </section>
+
+    <section id="tab-calc" class="tab">
+      <div class="panel">
+        <h2>Token calculator</h2>
+        <p class="muted">
+          Uses the same estimator and packer as the jobs: summary batch sizes here are what
+          the Summaries form will run.
+        </p>
+        <div class="grid">
+          <label>Novel<select class="novel"></select></label>
+          <label>From chapter<input id="calc-from" type="number" min="1" value="1"></label>
+          <label>To chapter<input id="calc-to" type="number" min="1" value="10"></label>
+          <label>Operation
+            <select id="calc-op">
+              <option value="translate">Translate</option>
+              <option value="summary">Summary</option>
+            </select>
+          </label>
+          <label>Model<select id="calc-model" class="model"></select></label>
+          <label id="calc-profile-wrap">Summary profile<select id="calc-profile"></select></label>
+          <label>Chapters per request<input id="calc-per" type="number" min="1" max="100" value="25"></label>
+          <label>Target language<span class="badge">English</span></label>
+        </div>
+        <div class="row">
+          <button id="calc-run" class="primary">Calculate</button>
+          <button id="calc-use" disabled>Use these settings</button>
+          <span id="calc-info" class="muted"></span>
+        </div>
+        <div id="calc-result"></div>
+      </div>
+    </section>
+
+    <section id="tab-translate" class="tab">
+      <div class="panel">
+        <h2>Translate chapters</h2>
+        <p class="muted">One chapter is one request; there is no chunking on the normal path.</p>
+        <div class="grid">
+          <label>Novel<select class="novel"></select></label>
+          <label>From chapter<input id="tr-from" type="number" min="1" value="1"></label>
+          <label>To chapter<input id="tr-to" type="number" min="1" value="5"></label>
+          <label>Target language<span class="badge">English</span></label>
+          <label>Model<select id="tr-model" class="model"></select></label>
+        </div>
+        <div id="tr-coverage" class="coverage muted">Pick a novel and range.</div>
+        <div class="row">
+          <button id="tr-run" class="primary">Translate</button>
+          <span id="tr-info" class="muted"></span>
+        </div>
+        <div id="tr-jobs"></div>
+      </div>
+    </section>
+
+    <section id="tab-summary" class="tab">
+      <div class="panel">
+        <h2>Summary profiles</h2>
+        <p class="muted">Percent of the chapter's word count. Each profile gets its own summary and audio.</p>
+        <div id="sm-editor"></div>
+        <div class="row">
+          <button id="sm-save-profiles">Save profiles</button>
+          <span id="sm-profile-result" class="muted"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Generate summaries</h2>
+        <div class="grid">
+          <label>Novel<select class="novel"></select></label>
+          <label>From chapter<input id="sm-from" type="number" min="1" value="1"></label>
+          <label>To chapter<input id="sm-to" type="number" min="1" value="5"></label>
+          <label>Target language<span class="badge">English</span></label>
+          <label>Model<select id="sm-model" class="model"></select></label>
+          <label>Chapters per request<input id="sm-per" type="number" min="1" max="100" value="1"></label>
+        </div>
+        <div id="sm-profiles" class="row"></div>
+        <div id="sm-coverage" class="coverage muted">Pick a novel and range.</div>
+        <p id="sm-batch-hint" class="muted small"></p>
+        <div class="row">
+          <label class="check"><input id="sm-redo" type="checkbox"> Regenerate existing</label>
+          <button id="sm-run" class="primary">Summarize</button>
+          <span id="sm-info" class="muted"></span>
+        </div>
+        <div id="sm-jobs"></div>
+      </div>
+
+      <div class="panel">
+        <div class="row spread">
+          <h2>Browse summaries</h2>
+          <div class="row">
+            <button id="br-refresh">Refresh</button>
+            <button id="br-export">Download zip</button>
+          </div>
+        </div>
+        <div class="grid">
+          <label>Novel<select class="novel" id="br-novel"></select></label>
+          <label>Profile<select id="br-profile"></select></label>
+          <label>Language<span class="badge">English</span></label>
+        </div>
+        <div id="br-list" class="muted">Loading…</div>
+        <div class="row center">
+          <button id="br-prev">Prev</button>
+          <span id="br-page" class="muted"></span>
+          <button id="br-next">Next</button>
+          <span id="br-info" class="muted"></span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Read a chapter's summaries</h2>
+        <div class="row">
+          <label>Chapter<input id="sm-read-serial" type="number" min="1" value="1"></label>
+          <button id="sm-read">Load</button>
+        </div>
+        <div id="sm-list"></div>
+      </div>
+    </section>
+
+    <section id="tab-audio" class="tab">
+      <div class="panel">
+        <h2>Generate audio</h2>
+        <div class="grid">
+          <label>Novel<select class="novel"></select></label>
+          <label>From chapter<input id="au-from" type="number" min="1" value="1"></label>
+          <label>To chapter<input id="au-to" type="number" min="1" value="1"></label>
+          <label>Target language<span class="badge">English</span></label>
+        </div>
+        <div id="au-sources" class="row"></div>
+        <div id="au-coverage" class="coverage muted">Pick a novel and range.</div>
+        <div class="grid">
+          <label>Narrator voice<input id="au-voice" value="en-US-AndrewNeural"></label>
+          <label>System voice<input id="au-system" value="en-US-JennyNeural"></label>
+          <label>Rate<input id="au-rate" value="+0%"></label>
+        </div>
+        <div class="row">
+          <button id="au-run" class="primary">Narrate</button>
+          <span id="au-info" class="muted"></span>
+        </div>
+        <div id="au-jobs"></div>
+      </div>
+
+      <div class="panel">
+        <h2>Listen</h2>
+        <div class="row">
+          <label>Chapter<input id="au-read-serial" type="number" min="1" value="1"></label>
+          <button id="au-read">Load</button>
+        </div>
+        <div id="au-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal hidden">
+    <div class="modal-box">
+      <div class="row spread">
+        <h2 id="modal-title">Summary</h2>
+        <button id="modal-close">Close</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="static/app.js"></script>
+</body>
+</html>
